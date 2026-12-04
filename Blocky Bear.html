@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Blocky Bear</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark;--bg:#87ceeb;--ac:#5fbf3a}
+html,body{height:100%;margin:0;background:var(--bg);font-family:'Courier New',monospace;font-weight:bold;overflow:hidden;touch-action:none;color:#fff}
+canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0px);display:flex;justify-content:space-between;padding:12px 18px;font-size:20px;text-shadow:2px 2px 0 #333;pointer-events:none}
+#ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(20,20,20,.7);text-align:center;padding:24px}
+#ov h1{font-size:38px;margin:0 0 8px;text-shadow:3px 3px 0 #333}
+#ov p{margin:4px 0 18px;max-width:330px;line-height:1.4;text-shadow:1px 1px 0 #000}
+button{font:inherit;font-size:20px;padding:12px 30px;border:4px solid #2b2b2b;border-radius:0;background:#8b8b8b;color:#fff;box-shadow:inset -4px -4px 0 #555,inset 4px 4px 0 #c6c6c6;text-shadow:2px 2px 0 #333}
+#cr{margin-top:26px;font-size:15px;line-height:1.7;letter-spacing:2px;text-transform:uppercase;text-shadow:2px 2px 0 #333;color:#ffd75e}
+#cr span{display:block;color:#fff;font-size:13px}
+#fl{position:fixed;inset:0;background:#c00;opacity:0;pointer-events:none;transition:opacity .6s}
+</style></head><body>
+<div id="hud"><span id="sc">Honey: 0</span><span id="bs">Best: 0</span></div>
+<div id="fl"></div>
+<div id="ov"><h1>Blocky Bear</h1><p id="msg">Collect honey blocks. Mission 1: touching stone, TNT, cacti, slimes or creepers means death! Mission 2: run through the forest, dodge the dogs and sheep, and reach the purple gate. Mission 3: outrun a boy along a farm road, dodge the cars and reach the barn. Drag on screen or use WASD / arrows.</p><button id="go">Mission 1: Honey</button><button id="go2" style="margin-top:10px">Mission 2: Run Away</button><button id="go3" style="margin-top:10px">Mission 3: Farm Road</button><div id="cr"><span>Directed by</span>Azhar<span>Produced by</span>Azhar</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const R=14;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x87ceeb);scene.fog=new THREE.Fog(0x87ceeb,22,50);
+const cam=new THREE.PerspectiveCamera(55,1,.1,100);
+const ren=new THREE.WebGLRenderer({antialias:false});ren.setPixelRatio(Math.min(devicePixelRatio,2));
+document.body.prepend(ren.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x6a6a6a,.9));
+const sun=new THREE.DirectionalLight(0xffffff,.6);sun.position.set(6,12,4);scene.add(sun);
+
+function tex(c,n,ex){const cv=document.createElement('canvas');cv.width=cv.height=16;const g=cv.getContext('2d');
+ for(let y=0;y<16;y++)for(let x=0;x<16;x++){const v=(Math.random()-.5)*n;g.fillStyle='rgb('+Math.round(c[0]+v)+','+Math.round(c[1]+v)+','+Math.round(c[2]+v)+')';g.fillRect(x,y,1,1)}
+ if(ex)ex(g);const t=new THREE.CanvasTexture(cv);t.magFilter=t.minFilter=THREE.NearestFilter;return t}
+const mat=(c,n,ex)=>new THREE.MeshLambertMaterial({map:tex(c,n,ex)});
+const B=(w,h,d,m,x,y,z)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);return o};
+
+// grass floor, one texture tile = one block
+const gt=tex([95,165,60],45);gt.wrapS=gt.wrapT=THREE.RepeatWrapping;gt.repeat.set(80,80);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.MeshLambertMaterial({map:gt}));floor.rotation.x=-Math.PI/2;scene.add(floor);
+const cm=new THREE.MeshBasicMaterial({color:0xffffff});
+for(let i=0;i<8;i++)scene.add(B(6+Math.random()*6,1,4+Math.random()*4,cm,(Math.random()-.5)*60,16,(Math.random()-.5)*60));
+
+// blocky bear
+const fur=mat([185,138,85],30),dk=mat([120,80,48],25),blk=new THREE.MeshBasicMaterial({color:0x151008});
+const bear=new THREE.Group();
+const body=B(1.2,1.4,.8,fur,0,1.1,0),head=B(1.2,1.1,1.1,fur,0,2.4,.05);
+const earL=B(.4,.4,.25,dk,-.5,3.1,0),earR=B(.4,.4,.25,dk,.5,3.1,0);
+const snout=B(.5,.4,.3,dk,0,2.25,.7),nose=B(.2,.15,.1,blk,0,2.4,.88);
+const eL=B(.16,.16,.1,blk,-.3,2.65,.6),eR=B(.16,.16,.1,blk,.3,2.65,.6);
+const armL=B(.4,1.2,.4,fur,-.8,1.2,0),armR=B(.4,1.2,.4,fur,.8,1.2,0);
+const legL=B(.5,.7,.5,dk,-.3,.35,0),legR=B(.5,.7,.5,dk,.3,.35,0);
+const kc=document.createElement('canvas');kc.width=128;kc.height=32;const kg=kc.getContext('2d');kg.fillStyle='#151008';kg.font='bold 24px Courier New';kg.textAlign='center';kg.textBaseline='middle';kg.fillText('Abrish',64,17);
+const kt=new THREE.CanvasTexture(kc);kt.magFilter=kt.minFilter=THREE.NearestFilter;
+const kp=new THREE.Mesh(new THREE.PlaneGeometry(1.04,.26),new THREE.MeshBasicMaterial({map:kt,transparent:true}));kp.position.set(0,1.2,.42);
+[body,head,earL,earR,snout,nose,eL,eR,armL,armR,legL,legR,kp].forEach(o=>bear.add(o));scene.add(bear);
+
+// obstacles: stone, TNT, cactus (all deadly)
+const stone=mat([125,125,125],50),tnt=mat([200,50,40],30,g=>{g.fillStyle='#eee';g.fillRect(0,6,16,4);g.fillStyle='#222';g.fillRect(3,7,2,2);g.fillRect(7,7,2,2);g.fillRect(11,7,2,2)});
+const cac=mat([30,120,40],30,g=>{g.fillStyle='#9be07a';for(let i=0;i<10;i++)g.fillRect((i*7)%16,(i*5)%16,1,1)});
+const G1=new THREE.Group();scene.add(G1);const obs=[];
+[[-6,-5,0],[7,-3,1],[-3,6,2],[8,8,0],[-10,2,2],[3,-10,1],[-9,-11,1],[11,-9,2],[0,10,0],[-12,10,2]].forEach(([px,pz,t])=>{
+ const m=[stone,tnt,cac][t],h=t==2?3:2;
+ for(let i=0;i<h;i++)G1.add(B(1.6,1.6,1.6,m,px,.8+i*1.6,pz));
+ obs.push({x:px,z:pz});
+});
+
+// honey blocks
+const hm=mat([255,190,30],40);hm.emissive=new THREE.Color(0x6a4400);
+const honey=[];
+function spawnHoney(h){let ok=false,px,pz;for(let n=0;n<30&&!ok;n++){px=(Math.random()*2-1)*(R-2);pz=(Math.random()*2-1)*(R-2);ok=obs.every(o=>Math.hypot(px-o.x,pz-o.z)>2.4)&&Math.hypot(px-bear.position.x,pz-bear.position.z)>3}h.position.set(px,.7,pz)}
+for(let i=0;i<5;i++){const h=B(.7,.7,.7,hm,0,.7,0);spawnHoney(h);G1.add(h);honey.push(h)}
+
+// enemies: creepers (chase) and slimes (bounce)
+const gr=mat([70,170,60],60),face=mat([70,170,60],60,g=>{g.fillStyle='#000';g.fillRect(3,4,3,3);g.fillRect(10,4,3,3);g.fillRect(6,8,4,5)});
+const creepers=[],slimes=[];
+for(let i=0;i<2;i++){const e=new THREE.Group();
+ e.add(B(.9,1.4,.6,gr,0,1.3,0));
+ const hd=new THREE.Mesh(new THREE.BoxGeometry(.9,.9,.9),[gr,gr,gr,gr,face,gr]);hd.position.y=2.45;e.add(hd);
+ [[-.25,-.2],[.25,-.2],[-.25,.2],[.25,.2]].forEach(p=>e.add(B(.35,.6,.35,gr,p[0],.3,p[1])));
+ G1.add(e);creepers.push(e)}
+const sl=new THREE.MeshLambertMaterial({color:0x66dd55,transparent:true,opacity:.8});
+for(let i=0;i<3;i++){const s=B(1.2,1.2,1.2,sl,0,.6,0);s.add(B(.3,.3,.1,blk,-.25,.2,.62),B(.3,.3,.1,blk,.25,.2,.62));
+ s.v=new THREE.Vector3(Math.random()-.5,0,Math.random()-.5).normalize().multiplyScalar(3);G1.add(s);slimes.push(s)}
+
+// ---- Mission 2: forest run-away ----
+const G2=new THREE.Group();G2.visible=false;scene.add(G2);
+const lf=mat([40,125,45],55),tk=mat([105,72,42],30),wool=mat([240,240,240],22),dgm=mat([205,150,90],35),dgd=mat([110,70,40],30),gry=mat([60,60,60],20),trees=[],sheep=[],dogs=[];
+function tree(x,z,solid){const g=new THREE.Group(),h=2+Math.random()*2;g.add(B(.7,h,.7,tk,0,h/2,0),B(2.4,1.6,2.4,lf,0,h+.4,0),B(1.5,1.2,1.5,lf,0,h+1.6,0));g.position.set(x,0,z);G2.add(g);if(solid)trees.push({x,z})}
+for(let i=0;i<75;i++)tree((Math.random()*2-1)*12.5,-Math.random()*68-6,1);
+for(let z=18;z>-84;z-=3){tree(-16.5,z+Math.random(),0);tree(16.5,z+Math.random(),0)}
+const pm=mat([60,20,90],30),gl=new THREE.MeshBasicMaterial({color:0xb36bff,transparent:true,opacity:.6});
+G2.add(B(1,5,1,pm,-2.5,2.5,-74),B(1,5,1,pm,2.5,2.5,-74),B(6,1,1,pm,0,5.5,-74),B(4,4.5,.2,gl,0,2.5,-74));
+[[-6,-6],[8,-24],[-8,-42],[6,-60]].forEach(p=>{const d=new THREE.Group();
+ d.add(B(.7,.7,1.3,dgm,0,.8,0),B(.6,.6,.6,dgm,0,1.15,.85),B(.3,.2,.3,blk,0,1.05,1.2),B(.18,.35,.12,dgd,-.2,1.55,.8),B(.18,.35,.12,dgd,.2,1.55,.8),B(.15,.15,.6,dgd,0,1.1,-.8));
+ [[-.25,-.5],[.25,-.5],[-.25,.5],[.25,.5]].forEach(q=>d.add(B(.2,.55,.2,dgd,q[0],.28,q[1])));
+ d.hp=p;G2.add(d);dogs.push(d)});
+[6,-5,-18,-30,-45,-58].forEach(z0=>{const s=new THREE.Group();
+ s.add(B(1.1,.9,1.5,wool,0,.85,0),B(.5,.5,.5,gry,0,1.15,.95));
+ [[-.3,-.5],[.3,-.5],[-.3,.5],[.3,.5]].forEach(q=>s.add(B(.2,.4,.2,gry,q[0],.2,q[1])));
+ s.z0=z0;G2.add(s);sheep.push(s)});
+function reset2(){slow=0;dogs.forEach(d=>{d.position.set(d.hp[0],0,d.hp[1]);d.on=0});sheep.forEach((s,i)=>{s.position.set((i%2?-1:1)*(3+Math.random()*8),0,s.z0);s.v=new THREE.Vector3(Math.random()*2-1,0,Math.random()-.5).setLength(1.8)})}
+// ---- Mission 3: road and farm ----
+const G3=new THREE.Group();G3.visible=false;scene.add(G3);
+const road=mat([70,70,75],25),yel=new THREE.MeshBasicMaterial({color:0xf2c500}),hay=mat([225,190,70],45,g=>{g.fillStyle='#b8902a';for(let y=3;y<16;y+=4)g.fillRect(0,y,16,1)}),fnc=mat([150,105,60],30),crop=mat([85,150,45],50),red=mat([190,40,35],35,g=>{g.fillStyle='#eee';g.fillRect(0,0,16,1)}),gl2=new THREE.MeshLambertMaterial({color:0x9ad0e8}),bales=[],cars=[];
+G3.add(B(9,.1,130,road,0,.05,-35));
+for(let z=20;z>-90;z-=4)G3.add(B(.25,.12,1.6,yel,0,.12,z));
+for(let z=18;z>-84;z-=2.5)G3.add(B(.15,1,.15,fnc,-4.8,.5,z),B(.15,1,.15,fnc,4.8,.5,z));
+G3.add(B(.12,.12,110,fnc,-4.8,.8,-35),B(.12,.12,110,fnc,4.8,.8,-35));
+[-7,-9,-11,-13,7,9,11,13].forEach(x=>G3.add(B(.9,.5,100,crop,x,.25,-35)));
+G3.add(B(10,6,5,red,0,3,-80),B(10.6,1,5.6,mat([90,30,25],20),0,6.5,-80),B(3,3.4,.2,blk,0,1.7,-77.4));
+for(let i=0;i<22;i++){const x=(Math.random()*2-1)*12.5,z=-8-Math.random()*62;G3.add(B(1.5,1.5,1.5,hay,x,.75,z));bales.push({x,z})}
+[[-2,-30,0xd23a3a],[2,-45,0x3a6fd2],[-2,-60,0xe0c030],[2,-75,0xffffff],[-2,-90,0x3ab04a]].forEach(([x,z,col])=>{const c=new THREE.Group();c.add(B(1.8,.8,3.6,new THREE.MeshLambertMaterial({color:col}),0,.7,0),B(1.5,.7,1.8,gl2,0,1.4,-.2));c.position.set(x,0,z);c.z0=z;G3.add(c);cars.push(c)});
+const skin=mat([220,170,130],20),shirt=mat([40,150,190],25),pants=mat([50,50,140],25),hair=mat([70,45,25],25);
+const boy=new THREE.Group(),bl=B(.4,.9,.4,pants,-.22,.45,0),br=B(.4,.9,.4,pants,.22,.45,0),al=B(.4,1,.4,skin,-.65,1.5,0),ar=B(.4,1,.4,skin,.65,1.5,0);
+boy.add(B(.9,1.1,.5,shirt,0,1.45,0),B(.7,.7,.7,skin,0,2.35,0),B(.75,.25,.75,hair,0,2.75,0),B(.1,.1,.05,blk,-.15,2.4,.36),B(.1,.1,.05,blk,.15,2.4,.36),bl,br,al,ar);G3.add(boy);
+function reset3(){boy.position.set(0,0,22);boy.st=0;cars.forEach(c=>c.position.z=c.z0)}
+const keys={};addEventListener('keydown',e=>keys[e.code]=1);addEventListener('keyup',e=>keys[e.code]=0);
+let drag=null,dv={x:0,z:0};
+addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY}});
+addEventListener('pointermove',e=>{if(!drag)return;let dx=(e.clientX-drag.x)/50,dy=(e.clientY-drag.y)/50,m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m}dv={x:dx,z:dy}});
+addEventListener('pointerup',()=>{drag=null;dv={x:0,z:0}});
+
+let score=0,best=0,playing=false,dead=0,face0=0,walk=0,mission=1,slow=0;
+const sc=document.getElementById('sc'),bs=document.getElementById('bs'),ov=document.getElementById('ov'),fl=document.getElementById('fl');
+function reset(){
+ creepers.forEach((e,i)=>{e.position.set(i?-R:R,0,i?R:-R);e.visible=i==0});
+ slimes.forEach(s=>{let a=Math.random()*6.28;s.position.set(Math.cos(a)*R*.8,.6,Math.sin(a)*R*.8)});
+}
+function die(){playing=false;dead=1;fl.style.opacity=.55;best=Math.max(best,score);bs.textContent='Best: '+best;
+ setTimeout(()=>{document.getElementById('msg').textContent=(mission==3?'The boy caught the teddy (or a car hit it)! Try again.':mission==2?'The dogs got you! Try again.':'You died! You collected '+score+' honey blocks.');ov.style.display='flex';fl.style.opacity=0},1100)}
+function start(mi){mission=mi;score=0;dead=0;playing=true;const m2=mi>1;
+ bear.position.set(0,0,m2?12:0);face0=m2?Math.PI:0;bear.rotation.set(0,face0,0);bear.scale.set(1,1,1);
+ G1.visible=!m2;G2.visible=mi==2;G3.visible=mi==3;
+ floor.position.z=m2?-30:0;floor.scale.set(m2?3:1,m2?3:1,1);gt.repeat.set(m2?240:80,m2?240:80);
+ const c=mi==2?0x7fae8a:0x87ceeb;scene.background.set(c);scene.fog.color.set(c);
+ if(mi==3)reset3();else if(m2)reset2();else reset();sc.textContent=mi==3?'Barn: 87m':m2?'Gate: 84m':'Honey: 0';ov.style.display='none'}
+function win(){playing=false;document.getElementById('msg').textContent=(mission==3?'THE END. Mission 3 complete! The teddy hid in the barn!':'Mission 2 complete! The bear escaped through the gate!');ov.style.display='flex'}
+document.getElementById('go').onclick=()=>start(1);document.getElementById('go2').onclick=()=>start(2);document.getElementById('go3').onclick=()=>start(3);
+function resize(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();reset();
+
+const clock=new THREE.Clock();
+function loop(){
+ requestAnimationFrame(loop);
+ const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;
+ let ix=dv.x+((keys.KeyD||keys.ArrowRight)?1:0)-((keys.KeyA||keys.ArrowLeft)?1:0);
+ let iz=dv.z+((keys.KeyS||keys.ArrowDown)?1:0)-((keys.KeyW||keys.ArrowUp)?1:0);
+ const m=Math.hypot(ix,iz);if(m>1){ix/=m;iz/=m}
+ const bp=bear.position,mv=playing&&m>.05;
+ if(mv){const v=(mission>1?6.5:7)*(slow>0?.4:1);bp.x=THREE.MathUtils.clamp(bp.x+ix*v*dt,-R,R);bp.z=THREE.MathUtils.clamp(bp.z+iz*v*dt,mission>1?-78:-R,mission>1?16:R);face0=Math.atan2(ix,iz);walk+=dt*12}
+ if(playing){
+  let d=face0-bear.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));bear.rotation.y+=d*Math.min(1,dt*12);
+  legL.rotation.x=mv?Math.sin(walk)*.7:0;legR.rotation.x=mv?-Math.sin(walk)*.7:0;
+  armL.rotation.x=mv?-Math.sin(walk)*.6:0;armR.rotation.x=mv?Math.sin(walk)*.6:0;
+  bp.y=mv?Math.abs(Math.sin(walk))*.15:0;
+  // obstacles = death
+  if(mission==1)for(const o of obs)if(Math.abs(bp.x-o.x)<1.25&&Math.abs(bp.z-o.z)<1.25){die();break}
+ }
+ honey.forEach((h,i)=>{h.rotation.y=t*2;h.position.y=.8+Math.sin(t*3+i)*.15;
+  if(playing&&mission==1&&Math.hypot(h.position.x-bp.x,h.position.z-bp.z)<1.3){score++;sc.textContent='Honey: '+score;spawnHoney(h)}});
+ creepers.forEach((e,i)=>{e.visible=mission==1&&(i==0||score>=5);if(!e.visible||!playing)return;
+  const dx=bp.x-e.position.x,dz=bp.z-e.position.z,dd=Math.hypot(dx,dz)||1,sp=Math.min(2.4+score*.15,5);
+  e.position.x+=dx/dd*sp*dt;e.position.z+=dz/dd*sp*dt;e.rotation.y=Math.atan2(dx,dz);
+  e.position.y=Math.abs(Math.sin(t*8))*.08;
+  if(dd<1.15)die()});
+ slimes.forEach(s=>{if(!dead){s.position.x+=s.v.x*dt;s.position.z+=s.v.z*dt}
+  if(Math.abs(s.position.x)>R)s.v.x*=-1;if(Math.abs(s.position.z)>R)s.v.z*=-1;
+  s.position.y=.6+Math.abs(Math.sin(t*4+s.id))*.9;
+  if(playing&&mission==1&&Math.hypot(s.position.x-bp.x,s.position.z-bp.z)<1.2)die()});
+ if(mission==2&&playing){
+  slow=Math.max(0,slow-dt);
+  trees.forEach(o=>{const dx=bp.x-o.x,dz=bp.z-o.z,dd=Math.hypot(dx,dz);if(dd<1.5&&dd>0){bp.x=o.x+dx/dd*1.5;bp.z=o.z+dz/dd*1.5}});
+  sheep.forEach(s=>{s.position.x+=s.v.x*dt;s.position.z+=s.v.z*dt;if(Math.abs(s.position.x)>13)s.v.x*=-1;if(Math.abs(s.position.z-s.z0)>4)s.v.z*=-1;s.position.y=Math.abs(Math.sin(t*5+s.id))*.1;s.rotation.y=Math.atan2(s.v.x,s.v.z);
+   if(Math.hypot(s.position.x-bp.x,s.position.z-bp.z)<1.4)slow=1.2});
+  for(const d of dogs){const dx=bp.x-d.position.x,dz=bp.z-d.position.z,dd=Math.hypot(dx,dz)||1;if(dd<15)d.on=1;
+   if(d.on){d.position.x+=dx/dd*5.4*dt;d.position.z+=dz/dd*5.4*dt;d.rotation.y=Math.atan2(dx,dz);d.position.y=Math.abs(Math.sin(t*14))*.12}
+   if(dd<1.2){die();break}}
+  sc.textContent='Gate: '+Math.max(0,Math.round(bp.z+72))+'m';
+  if(playing&&bp.z<-72)win();
+ }
+ if(mission==3&&playing){
+  bales.forEach(o=>{const dx=bp.x-o.x,dz=bp.z-o.z,dd=Math.hypot(dx,dz);if(dd<1.5&&dd>0){bp.x=o.x+dx/dd*1.5;bp.z=o.z+dz/dd*1.5}});
+  cars.forEach(c=>{c.position.z+=10*dt;if(c.position.z>26)c.position.z=-92;if(playing&&Math.abs(c.position.x-bp.x)<1.2&&Math.abs(c.position.z-bp.z)<2.2)die()});
+  boy.st+=dt;const dx=bp.x-boy.position.x,dz=bp.z-boy.position.z,dd=Math.hypot(dx,dz)||1,sp=Math.min(5.3+boy.st*.04,6.3);
+  boy.position.x+=dx/dd*sp*dt;boy.position.z+=dz/dd*sp*dt;boy.rotation.y=Math.atan2(dx,dz);
+  const sw=Math.sin(t*12)*.8;bl.rotation.x=sw;br.rotation.x=-sw;al.rotation.x=-sw;ar.rotation.x=sw;boy.position.y=Math.abs(Math.sin(t*12))*.1;
+  sc.textContent='Barn: '+Math.max(0,Math.round(bp.z+75))+'m';
+  if(playing&&dd<1.3)die();
+  if(playing&&bp.z<-75)win();
+ }
+ if(dead){bear.rotation.z=Math.min(Math.PI/2,bear.rotation.z+dt*5);bp.y=Math.max(.4,bp.y)}
+ cam.position.lerp(new THREE.Vector3(bp.x,9,bp.z+10),.08);cam.lookAt(bp.x,1,bp.z);
+ ren.render(scene,cam);
+}
+loop();
+</script></body></html>
